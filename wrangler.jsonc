@@ -1,5 +1,5 @@
 {
-  "name": "core-agent-model",
+  "name": "cloudflare-agents-production-starter",
   "main": "src/index.ts",
   "compatibility_date": "2024-09-23",
   "compatibility_flags": ["nodejs_compat"],
