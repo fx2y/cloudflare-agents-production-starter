@@ -20,7 +20,7 @@ export class AdminAgent extends Agent<WorkerEnv> {
     // In production, this should verify against a secure admin key
     // For now, require a specific admin key from environment
     const expectedKey = this.env.ADMIN_SECRET_KEY;
-    return expectedKey && adminKey === expectedKey;
+    return Boolean(expectedKey) && adminKey === expectedKey;
   }
 
   async onRequest(request: Request): Promise<Response> {
@@ -89,7 +89,7 @@ export class AdminAgent extends Agent<WorkerEnv> {
   ): Promise<AdminResponse> {
     try {
       // Get the target agent instance
-      const agent = await getAgentByName(this.env.MIGRATING_AGENT, agentId) as MigratingAgent;
+      const agent = (await getAgentByName(this.env.MIGRATING_AGENT as any, agentId)) as unknown as MigratingAgent;
 
       switch (operation) {
         case 'force_unlock':

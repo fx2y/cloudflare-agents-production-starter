@@ -87,30 +87,30 @@ export class WebSocketDemo {
   private setupWebSocketHandlers(): void {
     if (!this.ws) return;
 
-    this.ws.onopen = () => {
+    this.ws.addEventListener('open', () => {
       this.isConnected = true;
       this.updateConnectionUI(true);
       this.addMessage('system', 'Connected successfully');
-    };
+    });
 
-    this.ws.onmessage = (event) => {
+    this.ws.addEventListener('message', (event: MessageEvent) => {
       try {
-        const data = JSON.parse(event.data);
+        const data = JSON.parse(String(event.data));
         this.addMessage('received', JSON.stringify(data, null, 2));
       } catch {
-        this.addMessage('received', event.data);
+        this.addMessage('received', String(event.data));
       }
-    };
+    });
 
-    this.ws.onclose = (event) => {
+    this.ws.addEventListener('close', (event: CloseEvent) => {
       this.isConnected = false;
       this.updateConnectionUI(false);
       this.addMessage('system', `Connection closed (${event.code}): ${event.reason}`);
-    };
+    });
 
-    this.ws.onerror = (error) => {
+    this.ws.addEventListener('error', (error: Event) => {
       this.addMessage('error', `WebSocket error: ${error}`);
-    };
+    });
   }
 
   private disconnect(): void {

@@ -30,6 +30,6 @@ export function useCommandAgent(config: CommandAgentConfig): CommandAgentAPI {
   return {
     sendCommand,
     call: agent.call.bind(agent),
-    state: agent.state
+    state: (agent as unknown as { state?: any }).state
   };
 }

@@ -34,7 +34,7 @@ export function useAgentChat(options: UseAgentChatOptions): UseAgentChatReturn {
     
     try {
       setIsLoading(true);
-      const history = await agent.getHistory();
+      const history = await (agent as any).getHistory();
       setMessages(history || []);
     } catch (error) {
       console.error('Failed to fetch chat history:', error);
@@ -57,7 +57,7 @@ export function useAgentChat(options: UseAgentChatOptions): UseAgentChatReturn {
     if (!agent || !input.trim()) return;
 
     try {
-      await agent.addMessage('user', input.trim());
+      await (agent as any).addMessage('user', input.trim());
       setInput("");
     } catch (error) {
       console.error('Failed to send message:', error);

@@ -50,10 +50,13 @@ app.use('*', async (c, next) => {
 });
 
 // Auth Gateway Middleware - JWT-based
-app.use('/api/secure/*', jwt({
-  secret: (c: any): Promise<string> => Promise.resolve(c.env.JWT_SECRET),
-  alg: 'HS256'
-}));
+app.use('/api/secure/*', async (c, next) => {
+  const jwtMiddleware = jwt({
+    secret: c.env.JWT_SECRET,
+    alg: 'HS256'
+  });
+  return jwtMiddleware(c, next);
+});
 
 // Fallback for old bearer token auth (backward compatibility)
 app.use('/api/secure/*', async (c, next) => {

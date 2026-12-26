@@ -1,4 +1,4 @@
-import { useAgent } from "../hooks/useAgent";
+import { useAgent } from "agents/react";
 import { useEffect, useState } from "react";
 
 interface HITLState {
@@ -18,7 +18,7 @@ function Intervention({ agentId }: InterventionProps) {
   const agent = useAgent({
     agent: "hitl-agent",
     name: agentId,
-    onMessage: (message) => {
+    onMessage: (message: any) => {
       try {
         const parsed = JSON.parse(message);
         
