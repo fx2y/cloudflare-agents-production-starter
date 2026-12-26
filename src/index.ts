@@ -203,7 +203,7 @@ app.get('/v1/user/:id', async (c) => {
 });
 
 app.post('/v2/user/:id/upgrade', async (c) => {
-  const agent = await getAgentByName<WorkerEnv, UserAgentV2>(c.env.USER_AGENT_V2, c.req.param('id'));
+  const agent = (await getAgentByName(c.env.USER_AGENT_V2 as any, c.req.param('id'))) as unknown as UserAgentV2;
   return c.json(await agent.upgradeSubscription());
 });
 

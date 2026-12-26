@@ -66,7 +66,7 @@ export class WebSocketDemo {
   }
 
   private connect(): void {
-    const agentSelect = document.getElementById('ws-agent-select') as HTMLSelectElement;
+    const agentSelect = document.getElementById('ws-agent-select') as unknown as HTMLSelectElement;
     const sessionInput = document.getElementById('ws-session-id') as HTMLInputElement;
     
     const agentType = agentSelect.value;

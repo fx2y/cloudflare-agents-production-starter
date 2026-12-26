@@ -58,8 +58,8 @@ export class HttpApiDemo {
   }
 
   private async sendRequest(): Promise<void> {
-    const methodSelect = document.getElementById('http-method-select') as HTMLSelectElement;
-    const agentSelect = document.getElementById('http-agent-select') as HTMLSelectElement;
+    const methodSelect = document.getElementById('http-method-select') as unknown as HTMLSelectElement;
+    const agentSelect = document.getElementById('http-agent-select') as unknown as HTMLSelectElement;
     const sessionInput = document.getElementById('http-session-id') as HTMLInputElement;
     const endpointInput = document.getElementById('http-endpoint') as HTMLInputElement;
     const bodyInput = document.getElementById('http-body-input') as HTMLTextAreaElement;
