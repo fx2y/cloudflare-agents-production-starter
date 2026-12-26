@@ -24,6 +24,9 @@ vi.mock('agents', () => {
       if (query.includes('CREATE TABLE IF NOT EXISTS _meta')) {
         return [];
       }
+      if (query.includes("SELECT value FROM _meta WHERE key = 'migration_status'")) {
+        return this.sqlResults['migration_status'] || [];
+      }
       if (query.includes('SELECT value FROM _meta WHERE key = \'version\'')) {
         return this.sqlResults['version'] || [];
       }
@@ -80,7 +83,7 @@ describe('MigratingAgent', () => {
     it('should create meta table and run full migration from version 0', async () => {
       await agent.onStart();
       
-      expect(agent.sqlQueries).toHaveLength(6);
+      expect(agent.sqlQueries).toHaveLength(7);
       
       // Check meta table creation
       expect(agent.sqlQueries[0].query).toContain('CREATE TABLE IF NOT EXISTS _meta');
@@ -95,6 +98,7 @@ describe('MigratingAgent', () => {
       // Check v2 migration
       expect(agent.sqlQueries[4].query).toContain('ALTER TABLE users ADD COLUMN email TEXT');
       expect(agent.sqlQueries[5].query).toContain('UPDATE _meta SET value = 2 WHERE key = \'version\'');
+      expect(agent.sqlQueries[6].query).toContain("migration_status");
       
       expect(consoleSpy.log).toHaveBeenCalledWith('Migrating test-migrating-agent from version 0 to 1');
       expect(consoleSpy.log).toHaveBeenCalledWith('Migrating test-migrating-agent from version 1 to 2');
@@ -106,7 +110,7 @@ describe('MigratingAgent', () => {
       
       await agent.onStart();
       
-      expect(agent.sqlQueries).toHaveLength(4);
+      expect(agent.sqlQueries).toHaveLength(5);
       expect(agent.sqlQueries[2].query).toContain('ALTER TABLE users ADD COLUMN email TEXT');
       expect(agent.sqlQueries[3].query).toContain('UPDATE _meta SET value = 2 WHERE key = \'version\'');
       expect(consoleSpy.log).toHaveBeenCalledWith('Migrating test-migrating-agent from version 1 to 2');
@@ -118,7 +122,7 @@ describe('MigratingAgent', () => {
       
       await agent.onStart();
       
-      expect(agent.sqlQueries).toHaveLength(2); // Only meta table creation and version check
+      expect(agent.sqlQueries).toHaveLength(3); // Meta table creation, version check, migration_status='ok'
       expect(consoleSpy.log).toHaveBeenCalledWith('Agent test-migrating-agent is at schema version 2');
       expect(consoleSpy.log).not.toHaveBeenCalledWith(expect.stringContaining('Migrating'));
     });
@@ -134,29 +138,25 @@ describe('MigratingAgent', () => {
       
       agent.sql = mockSql;
       
-      await agent.onStart();
-      
-      expect(agent.migrationFailed).toBe(true);
+      await expect(agent.onStart()).rejects.toThrow('Initial migration failed: SQL constraint violation');
       expect(consoleSpy.error).toHaveBeenCalledWith(
-        'Migration failed for agent test-migrating-agent:',
+        'MIGRATION FAILED for agent test-migrating-agent:',
         expect.any(Error)
       );
     });
   });
 
-  describe('checkMigrationStatus', () => {
-    it('should throw error when migration failed', () => {
-      agent.migrationFailed = true;
+  describe('migration lock status', () => {
+    it('should throw error when migration failed', async () => {
+      agent.sqlResults['migration_status'] = [{ value: 'failed' }];
       
-      expect(() => agent.checkMigrationStatus()).toThrow(
-        'Agent is locked due to migration failure. Manual intervention required.'
-      );
+      await expect(agent.getUsers()).rejects.toThrow('locked');
     });
 
-    it('should not throw when migration succeeded', () => {
-      agent.migrationFailed = false;
+    it('should not throw when migration succeeded', async () => {
+      agent.sqlResults['migration_status'] = [{ value: 'ok' }];
       
-      expect(() => agent.checkMigrationStatus()).not.toThrow();
+      await expect(agent.getUsers()).resolves.toBeDefined();
     });
   });
 
@@ -164,23 +164,21 @@ describe('MigratingAgent', () => {
     it('should add user successfully', async () => {
       await agent.addUser('user123', 'John Doe', 'john@example.com');
       
-      expect(agent.sqlQueries).toHaveLength(1);
-      expect(agent.sqlQueries[0].query).toContain('INSERT INTO users (id, name, email) VALUES (?, ?, ?)');
-      expect(agent.sqlQueries[0].values).toEqual(['user123', 'John Doe', 'john@example.com']);
+      expect(agent.sqlQueries).toHaveLength(2);
+      expect(agent.sqlQueries[1].query).toContain('INSERT INTO users (id, name, email) VALUES (?, ?, ?)');
+      expect(agent.sqlQueries[1].values).toEqual(['user123', 'John Doe', 'john@example.com']);
     });
 
     it('should add user without email', async () => {
       await agent.addUser('user456', 'Jane Doe');
       
-      expect(agent.sqlQueries[0].values).toEqual(['user456', 'Jane Doe', null]);
+      expect(agent.sqlQueries[1].values).toEqual(['user456', 'Jane Doe', null]);
     });
 
     it('should throw error when migration failed', async () => {
-      agent.migrationFailed = true;
+      agent.sqlResults['migration_status'] = [{ value: 'failed' }];
       
-      await expect(agent.addUser('user789', 'Bob Smith')).rejects.toThrow(
-        'Agent is locked due to migration failure'
-      );
+      await expect(agent.addUser('user789', 'Bob Smith')).rejects.toThrow('locked');
     });
   });
 
@@ -188,19 +186,17 @@ describe('MigratingAgent', () => {
     it('should return users successfully', async () => {
       const users = await agent.getUsers();
       
-      expect(agent.sqlQueries).toHaveLength(1);
-      expect(agent.sqlQueries[0].query).toContain('SELECT * FROM users ORDER BY id');
+      expect(agent.sqlQueries).toHaveLength(2);
+      expect(agent.sqlQueries[1].query).toContain('SELECT * FROM users ORDER BY id');
       expect(users).toEqual([
         { id: 'user1', name: 'Test User', email: 'test@example.com' }
       ]);
     });
 
     it('should throw error when migration failed', async () => {
-      agent.migrationFailed = true;
+      agent.sqlResults['migration_status'] = [{ value: 'failed' }];
       
-      await expect(agent.getUsers()).rejects.toThrow(
-        'Agent is locked due to migration failure'
-      );
+      await expect(agent.getUsers()).rejects.toThrow('locked');
     });
   });
 
@@ -217,7 +213,8 @@ describe('MigratingAgent', () => {
       const result = await response.json();
       
       expect(response.status).toBe(200);
-      expect(agent.sqlQueries).toHaveLength(2); // One for addUser, one for getUsers
+      expect(agent.sqlQueries.some((q: any) => q.query.includes('INSERT INTO users'))).toBe(true);
+      expect(agent.sqlQueries.some((q: any) => q.query.includes('SELECT * FROM users'))).toBe(true);
       expect(result).toEqual([
         { id: 'user1', name: 'Test User', email: 'test@example.com' }
       ]);
@@ -252,7 +249,7 @@ describe('MigratingAgent', () => {
     });
 
     it('should return 503 when migration failed', async () => {
-      agent.migrationFailed = true;
+      agent.sqlResults['migration_status'] = [{ value: 'failed' }];
       const request = new Request('http://example.com/agent/migrating-agent/test-id', {
         method: 'GET'
       });
@@ -264,10 +261,9 @@ describe('MigratingAgent', () => {
     });
 
     it('should return 500 for other errors', async () => {
-      const mockCheckMigrationStatus = vi.fn().mockImplementation(() => {
+      agent.sql = vi.fn().mockImplementation(() => {
         throw new Error('Some other error');
       });
-      agent.checkMigrationStatus = mockCheckMigrationStatus;
       
       const request = new Request('http://example.com/agent/migrating-agent/test-id', {
         method: 'GET'

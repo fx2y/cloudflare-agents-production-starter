@@ -54,11 +54,22 @@ describe('Error Handling and Recovery', () => {
       const mockEnv = {} as WorkerEnv;
       const agent = new MigratingAgent(mockEnv, 'test-migrating');
       
-      // Setup SQL to fail
-      (agent as any).setupMockSql('error');
+      // Setup SQL to fail on schema creation while allowing _meta status updates
+      let migrationStatus = 'ok';
+      (agent as any).sql = vi.fn((query: TemplateStringsArray) => {
+        const queryStr = query.join('?');
+        if (queryStr.includes("migration_status', 'failed'")) {
+          migrationStatus = 'failed';
+          return [];
+        }
+        if (queryStr.includes("key = 'migration_status'")) {
+          return [{ value: migrationStatus }];
+        }
+        throw new Error('SQL execution failed');
+      });
       
-      // Migration should handle SQL failures gracefully and set migrationFailed flag
-      await agent.onStart(); // Should not throw, but set internal flag
+      // Migration should fail closed with InstanceLockedError and lock instance
+      await expect(agent.onStart()).rejects.toThrow('Initial migration failed');
       
       // Test that agent is locked after migration failure
       const request = new Request('http://test.com/', { method: 'GET' });
@@ -70,16 +81,22 @@ describe('Error Handling and Recovery', () => {
       const mockEnv = {} as WorkerEnv;
       const agent = new MigratingAgent(mockEnv, 'test-partial-migration');
       
-      let callCount = 0;
-      (agent as any).sql = vi.fn((query: TemplateStringsArray, ...values: any[]) => {
+      let migrationStatus = 'ok';
+      (agent as any).sql = vi.fn((query: TemplateStringsArray) => {
         const queryStr = query.join('?');
-        callCount++;
         
         // Fail on ALTER TABLE step (which would be the second migration)
         if (queryStr.includes('ALTER TABLE')) {
           throw new Error('Migration step failed');
         }
         
+        if (queryStr.includes("migration_status', 'failed'")) {
+          migrationStatus = 'failed';
+          return [];
+        }
+        if (queryStr.includes("key = 'migration_status'")) {
+          return [{ value: migrationStatus }];
+        }
         if (queryStr.includes('CREATE TABLE')) return [];
         if (queryStr.includes('INSERT INTO _meta')) return [];
         if (queryStr.includes('SELECT value FROM _meta')) return [{ value: 0 }];
@@ -88,8 +105,8 @@ describe('Error Handling and Recovery', () => {
         return [];
       });
       
-      // Should handle partial migration failures gracefully
-      await agent.onStart(); // Should not throw
+      // Partial migration failure locks the instance
+      await expect(agent.onStart()).rejects.toThrow('Initial migration failed');
       
       // Verify agent is locked due to migration failure
       const request = new Request('http://test.com/', { method: 'GET' });

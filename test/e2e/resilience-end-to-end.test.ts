@@ -143,7 +143,7 @@ describe('Resilience Patterns E2E Tests', () => {
         })
       });
       
-      const response = await adminAgent.onRequest(rerunRequest);
+      const response = await adminAgent.onRequest(rerunRequest.clone());
       expect(response.status).toBe(500);
       
       const result = await response.json();
@@ -157,7 +157,7 @@ describe('Resilience Patterns E2E Tests', () => {
         version: 2
       });
       
-      const retryResponse = await adminAgent.onRequest(rerunRequest);
+      const retryResponse = await adminAgent.onRequest(rerunRequest.clone());
       expect(retryResponse.status).toBe(200);
       
       const retryResult = await retryResponse.json();

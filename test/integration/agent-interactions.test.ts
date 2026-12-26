@@ -21,6 +21,9 @@ vi.mock('agents', () => {
       this.sqlQueries.push({ query, values });
       
       // Mock different responses based on query
+      if (query.includes("SELECT value FROM _meta WHERE key = 'migration_status'")) {
+        return this.sqlResults['migration_status'] || [];
+      }
       if (query.includes('SELECT value FROM _meta WHERE key = \'version\'')) {
         return this.sqlResults['version'] || [{ value: 0 }];
       }
@@ -118,7 +121,7 @@ describe('Agent Interactions Integration Tests', () => {
   describe('Error propagation and isolation', () => {
     it('should isolate errors between different agents', async () => {
       // Make migrating agent fail
-      migratingAgent.migrationFailed = true;
+      migratingAgent.sqlResults['migration_status'] = [{ value: 'failed' }];
       
       // Counter agent should still work
       await counterAgent.increment();
