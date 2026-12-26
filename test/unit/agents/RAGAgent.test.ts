@@ -3,13 +3,16 @@ import { RAGAgent } from '../../../src/agents/RAGAgent';
 import { createMockAgent } from '../../test-utils';
 
 // Mock StructuredLogger
-vi.mock('../../../src/utils/StructuredLogger', () => ({
-  StructuredLogger: vi.fn().mockImplementation(() => ({
+vi.mock('../../../src/utils/StructuredLogger', () => {
+  const MockStructuredLogger: any = vi.fn().mockImplementation(() => ({
     info: vi.fn(),
     error: vi.fn(),
     logAiServiceCall: vi.fn()
-  }))
-}));
+  }));
+  MockStructuredLogger.estimateWorkerAiCost = vi.fn(() => 0);
+  MockStructuredLogger.estimateVectorizeCost = vi.fn(() => 0);
+  return { StructuredLogger: MockStructuredLogger };
+});
 
 describe('RAGAgent', () => {
   let agent: RAGAgent;
@@ -33,7 +36,7 @@ describe('RAGAgent', () => {
     
     // Mock SQL responses
     agent.sql = vi.fn((strings, ...values) => {
-      const query = strings.join('?').toLowerCase();
+      const query = strings.join('?').replace(/\s+/g, ' ').toLowerCase();
       
       if (query.includes('select value from _meta')) {
         return [{ value: 1 }];
@@ -48,6 +51,7 @@ describe('RAGAgent', () => {
         return [{ id: 123 }];
       }
       if (query.includes('select id, content from documents')) {
+        if (values[0] === '999') return [];
         return [{ id: 123, content: 'test document content' }];
       }
       return [];
@@ -85,7 +89,7 @@ describe('RAGAgent', () => {
 
       expect(result).toBe(123);
       expect(agent.sql).toHaveBeenCalledWith(
-        expect.arrayContaining(['INSERT INTO documents (content) VALUES (', ') RETURNING id']),
+        expect.arrayContaining([expect.stringContaining('INSERT INTO documents (content)')]),
         content
       );
       expect(mockEnv.AI.run).toHaveBeenCalledWith('@cf/baai/bge-base-en-v1.5', {
@@ -212,7 +216,7 @@ describe('RAGAgent', () => {
       expect(mockEnv.VECTOR_DB.upsert).toHaveBeenCalledWith([{
         id: '123',
         values: [0.2, 0.3, 0.4, 0.5, 0.6],
-        metadata: { documentId: '123' }
+        metadata: { documentId: 123 }
       }]);
     });
 
@@ -228,9 +232,9 @@ describe('RAGAgent', () => {
     it('should handle update errors', async () => {
       mockEnv.AI.run.mockRejectedValue(new Error('AI service error'));
 
-      const result = await agent.updateDocument(123, 'New content');
-
-      expect(result).toBe(false);
+      await expect(agent.updateDocument(123, 'New content')).rejects.toThrow(
+        'Failed to update document and vector'
+      );
     });
   });
 
@@ -250,7 +254,7 @@ describe('RAGAgent', () => {
       const data = await response.json();
 
       expect(response.status).toBe(200);
-      expect(data).toEqual({ success: true, documentId: 123 });
+      expect(data).toEqual({ status: 'ok', documentId: 123 });
       expect(agent.ingestDocument).toHaveBeenCalledWith('Test document for ingestion');
     });
 
@@ -287,7 +291,6 @@ describe('RAGAgent', () => {
 
       expect(response.status).toBe(200);
       expect(data).toEqual({
-        success: true,
         context: 'relevant content',
         sources: [{ id: 123 }]
       });

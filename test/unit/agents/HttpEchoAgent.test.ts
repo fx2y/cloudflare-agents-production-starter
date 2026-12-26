@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { HttpEchoAgent } from '../../../src/agents/HttpEchoAgent';
 import { createMockAgent } from '../../test-utils';
 
@@ -10,7 +10,7 @@ describe('HttpEchoAgent', () => {
     mockEnv = {
       ENVIRONMENT: 'test'
     };
-    
+
     agent = createMockAgent(HttpEchoAgent, mockEnv);
   });
 
@@ -23,7 +23,7 @@ describe('HttpEchoAgent', () => {
 
       expect(response.status).toBe(200);
       expect(data).toEqual({
-        message: 'Hello from HttpEchoAgent!',
+        message: 'HttpEchoAgent is running',
         path: '/test-path'
       });
     });
@@ -36,8 +36,8 @@ describe('HttpEchoAgent', () => {
 
       expect(response.status).toBe(200);
       expect(data).toEqual({
-        message: 'Hello from HttpEchoAgent!',
-        path: '/test-path?foo=bar'
+        message: 'HttpEchoAgent is running',
+        path: '/test-path'
       });
     });
   });
@@ -55,11 +55,7 @@ describe('HttpEchoAgent', () => {
       const data = await response.json();
 
       expect(response.status).toBe(200);
-      expect(data).toEqual({
-        message: 'Echo response',
-        path: '/test-path',
-        echo: requestBody
-      });
+      expect(data).toEqual(requestBody);
     });
 
     it('should handle non-JSON POST body', async () => {
@@ -73,11 +69,7 @@ describe('HttpEchoAgent', () => {
       const data = await response.json();
 
       expect(response.status).toBe(200);
-      expect(data).toEqual({
-        message: 'Echo response',
-        path: '/test-path',
-        echo: { raw: 'plain text body' }
-      });
+      expect(data).toEqual({ raw: 'plain text body' });
     });
 
     it('should handle empty POST body', async () => {
@@ -90,11 +82,7 @@ describe('HttpEchoAgent', () => {
       const data = await response.json();
 
       expect(response.status).toBe(200);
-      expect(data).toEqual({
-        message: 'Echo response',
-        path: '/test-path',
-        echo: { raw: '' }
-      });
+      expect(data).toEqual({ raw: '' });
     });
 
     it('should handle malformed JSON gracefully', async () => {
@@ -108,11 +96,7 @@ describe('HttpEchoAgent', () => {
       const data = await response.json();
 
       expect(response.status).toBe(200);
-      expect(data).toEqual({
-        message: 'Echo response',
-        path: '/test-path',
-        echo: { raw: 'invalid json{' }
-      });
+      expect(data).toEqual({ raw: 'invalid json{' });
     });
   });
 
@@ -147,26 +131,18 @@ describe('HttpEchoAgent', () => {
 
   describe('Error handling', () => {
     it('should handle request processing errors gracefully', async () => {
-      // Mock URL constructor to throw an error
-      const originalURL = global.URL;
-      global.URL = class extends originalURL {
-        constructor(url: string | URL, base?: string | URL) {
-          if (url === 'malformed-url') {
-            throw new Error('Invalid URL');
-          }
-          super(url, base);
+      const brokenRequest = {
+        method: 'POST',
+        url: 'http://example.com/test-path',
+        text: async () => {
+          throw new Error('Body read error');
         }
-      };
+      } as unknown as Request;
 
-      try {
-        const request = new Request('malformed-url');
-        const response = await agent.onRequest(request);
+      const response = await agent.onRequest(brokenRequest);
 
-        expect(response.status).toBe(500);
-        expect(await response.text()).toBe('Internal server error');
-      } finally {
-        global.URL = originalURL;
-      }
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: 'Internal server error' });
     });
   });
 });

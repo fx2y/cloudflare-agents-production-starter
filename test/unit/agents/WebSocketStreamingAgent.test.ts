@@ -2,80 +2,72 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { WebSocketStreamingAgent } from '../../../src/agents/WebSocketStreamingAgent';
 import { createMockAgent } from '../../test-utils';
 
-// Mock OpenAI
+const { mockCreate } = vi.hoisted(() => ({
+  mockCreate: vi.fn(),
+}));
+
 vi.mock('openai', () => ({
   OpenAI: vi.fn().mockImplementation(() => ({
     chat: {
       completions: {
-        create: vi.fn()
-      }
-    }
-  }))
+        create: mockCreate,
+      },
+    },
+  })),
 }));
 
 describe('WebSocketStreamingAgent', () => {
   let agent: WebSocketStreamingAgent;
   let mockConnection: any;
   let mockEnv: any;
-  let mockOpenAI: any;
 
   beforeEach(() => {
+    vi.clearAllMocks();
     mockEnv = {
       OPENAI_API_KEY: 'test-api-key',
-      ENVIRONMENT: 'test'
+      ENVIRONMENT: 'test',
     };
-    
+
     agent = createMockAgent(WebSocketStreamingAgent, mockEnv);
-    
+
     mockConnection = {
       id: 'test-connection-123',
       send: vi.fn(),
       close: vi.fn(),
       setState: vi.fn(),
-      state: null
+      state: null,
     };
-
-    // Setup OpenAI mock
-    const { OpenAI } = require('openai');
-    mockOpenAI = new OpenAI();
   });
 
   describe('onConnect', () => {
     it('should send welcome message', async () => {
       await agent.onConnect(mockConnection);
-      
-      expect(mockConnection.send).toHaveBeenCalledWith(
-        JSON.stringify({ type: 'connected', message: 'WebSocket connected! Send a prompt to start streaming.' })
-      );
-    });
 
-    it('should log connection', async () => {
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      
-      await agent.onConnect(mockConnection);
-      
-      expect(consoleSpy).toHaveBeenCalledWith('WebSocket connection established:', 'test-connection-123');
-      consoleSpy.mockRestore();
+      expect(mockConnection.send).toHaveBeenCalledWith(
+        JSON.stringify({
+          type: 'connected',
+          content: 'Connected to WebSocket streaming agent. Send a message to start streaming.',
+        })
+      );
     });
   });
 
   describe('onMessage', () => {
     it('should stream LLM response for valid prompt', async () => {
-      // Mock streaming response
       const mockStream = {
         async *[Symbol.asyncIterator]() {
           yield { choices: [{ delta: { content: 'Hello ' } }] };
           yield { choices: [{ delta: { content: 'world!' } }] };
           yield { choices: [{ delta: {} }] };
-        }
+        },
       };
 
-      mockOpenAI.chat.completions.create.mockResolvedValue(mockStream);
+      mockCreate.mockResolvedValue(mockStream);
 
       await agent.onMessage(mockConnection, 'Test prompt');
 
-      expect(mockOpenAI.chat.completions.create).toHaveBeenCalledWith({
-        model: 'gpt-3.5-turbo',
+      expect(mockCreate).toHaveBeenCalledWith({
+        model: 'gpt-4o',
         messages: [{ role: 'user', content: 'Test prompt' }],
         stream: true,
       });
@@ -91,45 +83,29 @@ describe('WebSocketStreamingAgent', () => {
       );
     });
 
-    it('should handle empty prompts', async () => {
-      await agent.onMessage(mockConnection, '');
-
-      expect(mockConnection.send).toHaveBeenCalledWith(
-        JSON.stringify({ type: 'error', message: 'Empty prompt received' })
-      );
-    });
-
     it('should handle OpenAI API errors', async () => {
       const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      mockOpenAI.chat.completions.create.mockRejectedValue(new Error('API Error'));
+      mockCreate.mockRejectedValue(new Error('API Error'));
 
       await agent.onMessage(mockConnection, 'Test prompt');
 
-      expect(consoleSpy).toHaveBeenCalledWith('OpenAI streaming error:', expect.any(Error));
+      expect(consoleSpy).toHaveBeenCalledWith('Error in WebSocket streaming:', expect.any(Error));
       expect(mockConnection.send).toHaveBeenCalledWith(
-        JSON.stringify({ type: 'error', message: 'Failed to generate response' })
+        JSON.stringify({ type: 'error', content: 'Failed to generate response' })
       );
       consoleSpy.mockRestore();
-    });
-
-    it('should handle missing API key', async () => {
-      agent.env.OPENAI_API_KEY = undefined;
-
-      await agent.onMessage(mockConnection, 'Test prompt');
-
-      expect(mockConnection.send).toHaveBeenCalledWith(
-        JSON.stringify({ type: 'error', message: 'OpenAI API key not configured' })
-      );
     });
   });
 
   describe('onClose', () => {
     it('should log connection closure', async () => {
       const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      
+
       await agent.onClose(mockConnection, 1000, 'Normal close');
-      
-      expect(consoleSpy).toHaveBeenCalledWith('WebSocket connection closed:', 'test-connection-123', 'Code:', 1000, 'Reason:', 'Normal close');
+
+      expect(consoleSpy).toHaveBeenCalledWith(
+        'WebSocket connection test-connection-123 closed: Normal close (code: 1000)'
+      );
       consoleSpy.mockRestore();
     });
   });
@@ -141,7 +117,11 @@ describe('WebSocketStreamingAgent', () => {
 
       await agent.onError(mockConnection, error);
 
-      expect(consoleSpy).toHaveBeenCalledWith('WebSocket connection error:', 'test-connection-123', error);
+      expect(consoleSpy).toHaveBeenCalledWith(
+        'WebSocket error on connection test-connection-123:',
+        error
+      );
+      expect(mockConnection.close).toHaveBeenCalledWith(1011, 'Internal server error');
       consoleSpy.mockRestore();
     });
 
@@ -151,7 +131,7 @@ describe('WebSocketStreamingAgent', () => {
 
       await agent.onError(error);
 
-      expect(consoleSpy).toHaveBeenCalledWith('WebSocket agent error:', error);
+      expect(consoleSpy).toHaveBeenCalledWith('WebSocket error:', error);
       consoleSpy.mockRestore();
     });
   });

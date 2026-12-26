@@ -13,7 +13,7 @@ vi.mock('ai', () => ({
 }));
 
 vi.mock('@ai-sdk/openai', () => ({
-  createOpenAI: vi.fn().mockReturnValue({})
+  createOpenAI: vi.fn().mockReturnValue(vi.fn())
 }));
 
 // Mock OpenAI for WebSocket streaming
