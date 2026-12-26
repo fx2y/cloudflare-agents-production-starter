@@ -130,7 +130,7 @@ describe('ChatHistoryAgent', () => {
       expect(firstTimestamp).toBeGreaterThan(initialTimestamp);
       
       // Small delay to ensure different timestamp
-      await new Promise(resolve => setTimeout(resolve, 1));
+      await new Promise(resolve => setTimeout(resolve, 10));
       
       await agent.addMessage('user', 'Second message');
       const secondTimestamp = agent.state.lastMessageTimestamp;
