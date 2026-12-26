@@ -3,9 +3,16 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   resolve: {
-    alias: {
-      'cloudflare:workers': path.resolve(__dirname, 'test/mocks/cloudflare-workers.ts'),
-    },
+    alias: [
+      {
+        find: 'cloudflare:workers',
+        replacement: path.resolve(__dirname, 'test/mocks/cloudflare-workers.ts'),
+      },
+      {
+        find: /^agents$/,
+        replacement: path.resolve(__dirname, 'test/mocks/agents.ts'),
+      },
+    ],
   },
   test: {
     globals: true,

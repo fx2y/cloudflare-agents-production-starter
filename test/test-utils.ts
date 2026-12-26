@@ -29,10 +29,12 @@ export const createMockAgent = (AgentClass: any, env: any = {}) => {
   agent.state = { counter: 0 };
   agent.connections = [];
   
-  // Mock setState method
-  agent.setState = vi.fn((newState: any) => {
-    agent.state = { ...agent.state, ...newState };
-  });
+  // Preserve existing mock spy if setState was already called in constructor
+  if (!vi.isMockFunction(agent.setState)) {
+    agent.setState = vi.fn((newState: any) => {
+      agent.state = { ...agent.state, ...newState };
+    });
+  }
   
   // Mock broadcast method for ChattyAgent
   agent.broadcast = vi.fn((message: string) => {
